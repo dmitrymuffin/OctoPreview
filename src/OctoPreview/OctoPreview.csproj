@@ -43,7 +43,7 @@
          A copy made for a release (build.ps1 -Installer sets PublicRelease) calls
          itself by the version alone; any other is a build of that version - see
          Branding.cs and Updates/ReleaseVersion.cs. -->
-    <Version>1.0.2-beta</Version>
+    <Version>1.0.3-beta</Version>
     <InformationalVersion>$(Version) build $(BuildNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>

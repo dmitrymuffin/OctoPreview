@@ -29,6 +29,9 @@ internal static class SingleInstance
     /// <summary>Set by a later launch to ask the running copy to show itself.</summary>
     private static EventWaitHandle? _knock;
 
+    /// <summary>Set by the uninstall to ask the running copy to close.</summary>
+    private static EventWaitHandle? _door;
+
     private const int AsfwAny = -1;
 
     /// <summary>
@@ -50,6 +53,8 @@ internal static class SingleInstance
 
     private static string KnockName => $@"Local\OctoPreview.{Key}.show";
 
+    private static string DoorName => $@"Local\OctoPreview.{Key}.leave";
+
     /// <summary>
     /// True when this process should carry on and start. False when another copy
     /// is already running - it has been asked to bring its window forward, and
@@ -68,6 +73,7 @@ internal static class SingleInstance
             if (first)
             {
                 _knock = new EventWaitHandle(false, EventResetMode.AutoReset, KnockName);
+                _door = new EventWaitHandle(false, EventResetMode.AutoReset, DoorName);
                 return true;
             }
 
@@ -142,26 +148,72 @@ internal static class SingleInstance
     public static void Release()
     {
         try { _knock?.Dispose(); } catch (Exception caught) { Diagnostics.ExceptionWatch.Caught(caught); }
+        try { _door?.Dispose(); } catch (Exception caught) { Diagnostics.ExceptionWatch.Caught(caught); }
         try { _claim?.Dispose(); } catch (Exception caught) { Diagnostics.ExceptionWatch.Caught(caught); }
         _knock = null;
+        _door = null;
         _claim = null;
     }
 
     /// <summary>
-    /// Starts answering later launches. <paramref name="surface"/> is called on a
-    /// background thread, so it must marshal to the UI thread itself.
+    /// Asks the copy running over these settings to close, and waits until it
+    /// has. For the uninstall: the copy in the tray saves its settings on the
+    /// way out, and it must be out before its folder is cleared and its exe
+    /// removed. True when no copy is left running.
     /// </summary>
-    public static void Listen(Action surface)
+    public static bool AskRunningToLeave(TimeSpan patience) => AskToLeave(ClaimName, DoorName, patience);
+
+    /// <summary><see cref="AskRunningToLeave"/> by the objects' names, so a test can use names of its own and never reach a real copy.</summary>
+    internal static bool AskToLeave(string claim, string door, TimeSpan patience)
+    {
+        try
+        {
+            if (!Held(claim)) return true;
+
+            // A copy with no such door is a build older than the door.
+            if (!EventWaitHandle.TryOpenExisting(door, out var open)) return false;
+            using (open) open.Set();
+
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (waited.Elapsed < patience)
+            {
+                Thread.Sleep(50);
+                if (!Held(claim)) return true;
+            }
+        }
+        catch (Exception caught)
+        {
+            Diagnostics.ExceptionWatch.Caught(caught);
+        }
+
+        return false;
+    }
+
+    private static bool Held(string claim)
+    {
+        if (!Mutex.TryOpenExisting(claim, out var held)) return false;
+        held.Dispose();
+        return true;
+    }
+
+    /// <summary>
+    /// Starts answering later launches, and the uninstall's request to close.
+    /// <paramref name="surface"/> and <paramref name="leave"/> are called on a
+    /// background thread, so they must marshal to the UI thread themselves.
+    /// </summary>
+    public static void Listen(Action surface, Action leave)
     {
         if (_knock is not { } knock) return;
+        var asked = _door is { } door ? new WaitHandle[] { knock, door } : new WaitHandle[] { knock };
 
         var thread = new Thread(() =>
         {
             while (true)
             {
+                int which;
                 try
                 {
-                    knock.WaitOne();
+                    which = WaitHandle.WaitAny(asked);
                 }
                 catch (Exception caught)
                 {
@@ -171,7 +223,7 @@ internal static class SingleInstance
 
                 try
                 {
-                    surface();
+                    if (which == 1) leave(); else surface();
                 }
                 catch (Exception caught)
                 {

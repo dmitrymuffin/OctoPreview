@@ -45,4 +45,17 @@ public partial class MainWindow
         SingleInstance.Release();
         Close();
     }
+
+    /// <summary>
+    /// The uninstall was started from Windows while the program sits in the
+    /// tray, and asked it to go (SingleInstance.AskRunningToLeave). Saved and
+    /// closed like "Exit" in the tray, with no question on the way out: the
+    /// uninstall waits for this process to end before it touches a file.
+    /// </summary>
+    public void LeaveForUninstall()
+    {
+        DevLog.Note("life", "the uninstall asked this copy to close");
+        _quitting = true;
+        Close();
+    }
 }

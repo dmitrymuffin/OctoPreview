@@ -103,6 +103,7 @@ public sealed class InstalledUpdates : IReleaseFeed
             var manager = new UpdateManager(new GithubSource(repo, accessToken: null, prerelease, new GitHubOnly()));
             if (!manager.IsInstalled) return null;
             Diagnostics.DevLog.Note("update", $"installed copy {manager.CurrentVersion}, app id {manager.AppId}");
+            if (manager.CurrentVersion is { } version) AppsEntry.Keep(Environment.ProcessPath, version.ToString());
             return new InstalledUpdates(manager);
         }
         catch (Exception ex)

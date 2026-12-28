@@ -136,10 +136,10 @@ public static class Uninstall
         try
         {
             if (!InstalledUpdates.LooksInstalled(exe)) throw new FileNotFoundException("this copy was not installed");
-            var updater = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe!)!, "..", "Update.exe"));
+            var (uninstaller, arguments) = Uninstaller(exe!);
             Remember(exe, settingsToo);
-            Process.Start(new ProcessStartInfo(updater, "--uninstall") { UseShellExecute = false })?.Dispose();
-            DevLog.Note("uninstall", $"started {updater} --uninstall; settings {(settingsToo ? "go too" : "stay")}");
+            Process.Start(new ProcessStartInfo(uninstaller, arguments) { UseShellExecute = false })?.Dispose();
+            DevLog.Note("uninstall", $"started {uninstaller} {arguments}; settings {(settingsToo ? "go too" : "stay")}");
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -151,15 +151,41 @@ public static class Uninstall
         }
     }
 
+    /// <summary>The name our installer gives its uninstaller, beside Update.exe.</summary>
+    internal const string OwnUninstaller = "unins000.exe";
+
+    /// <summary>
+    /// What takes this copy off. A copy put there by our installer
+    /// (installer/OctoPreview.iss) has that installer's uninstaller beside
+    /// Update.exe, and it is the one Windows lists; the questions were asked
+    /// in the program, so it is told to ask none and shows only its progress.
+    /// A copy from the first three releases was put there by Velopack's own
+    /// setup and goes through Update.exe.
+    /// </summary>
+    internal static (string Path, string Arguments) Uninstaller(string exe)
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe)!, ".."));
+        var own = Path.Combine(root, OwnUninstaller);
+        return File.Exists(own) ? (own, "/SILENT") : (Path.Combine(root, "Update.exe"), "--uninstall");
+    }
+
     // ---- the installer's call ---------------------------------------------------------
+
+    /// <summary>How long the uninstall waits for the copy in the tray to save and close.</summary>
+    private static readonly TimeSpan LeaveFor = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// The uninstall's part, run by the installer before it removes the
-    /// program: "Start with Windows" off, then the program's folder cleaned -
-    /// with the settings when the player said so, in the program or here.
+    /// program: the copy in the tray closed, "Start with Windows" off, then
+    /// the program's folder cleaned - with the settings when the player said
+    /// so, in the program or in the uninstaller.
     /// </summary>
     public static void Run()
     {
+        // First: a copy still running would write its settings back on its
+        // way out, into the folder cleared below, and holds the exe that is
+        // about to be removed.
+        SingleInstance.AskRunningToLeave(LeaveFor);
         Autostart.Remove();
         Clear(Environment.ProcessPath, Storage.Folder, Storage.IsOwn, AskHere);
     }

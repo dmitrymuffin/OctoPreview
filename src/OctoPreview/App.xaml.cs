@@ -135,9 +135,11 @@ public partial class App : Application
 
         Diagnostics.Boot.Mark("window shown");
 
-        // Answer later launches by surfacing this window. The listener runs on its
-        // own thread, so the work goes back to the dispatcher.
-        SingleInstance.Listen(() => main.Dispatcher.BeginInvoke(new Action(main.Surface)));
+        // Answer later launches by surfacing this window, and the uninstall by
+        // closing. The listener runs on its own thread, so the work goes back
+        // to the dispatcher.
+        SingleInstance.Listen(() => main.Dispatcher.BeginInvoke(new Action(main.Surface)),
+                              () => main.Dispatcher.BeginInvoke(new Action(main.LeaveForUninstall)));
 
         _started = true;
     }

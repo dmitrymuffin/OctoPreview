@@ -19,10 +19,13 @@
 # thing that moves it. Commit BUILD with the change it belongs to.
 #
 # -Installer packs the same framework-dependent build with Velopack's vpk into
-# dist\installer: OctoPreview-win-Setup.exe (installs per user, no admin, and
-# puts in the .NET 8 Desktop Runtime when the machine has none), the packages,
-# and releases.win.json - what goes up to a GitHub release for the installed
-# copies to update from. The zips above are made as before.
+# dist\installer: the packages and releases.win.json - what goes up to a GitHub
+# release for the installed copies to update from - and OctoPreview-win-Setup.exe,
+# which is our own installer with pages (installer\OctoPreview.iss, compiled
+# with Inno Setup 6): per user, no admin, a folder to choose, the shortcut and
+# autostart to tick, and the .NET 8 Desktop Runtime put in when the machine has
+# none. tools\installer-check.ps1 tries it on a build machine. The zips above
+# are made as before.
 #
 # Builds and versions. A tester's zip is a build: "1.0.0-beta build 167", named
 # by its number. A public release is a version: the project's <Version>, moved
@@ -102,10 +105,36 @@ if ($Installer) {
         --outputDir $PackOut @extra
     if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
 
-    # vpk makes a portable zip of its own as well, and the upload would put it on
-    # the release page beside the plain zip made above: two zips that behave
-    # differently, and a download nobody agreed on. One zip is enough.
-    Remove-Item -LiteralPath (Join-Path $PackOut 'OctoPreview-win-Portable.zip') -ErrorAction SilentlyContinue
+    # The installer people run is our own (installer\OctoPreview.iss, Inno
+    # Setup): a folder to choose, a progress bar, the shortcut and autostart to
+    # tick. vpk's Setup.exe asks nothing and shows nothing, so it is replaced,
+    # under the same name - the front page's button and the upload know it by
+    # that name. What ours puts in place is vpk's own layout, taken from the
+    # portable zip vpk makes: the program in "current", Update.exe beside it and
+    # the ".portable" mark, with which updates leave shortcuts and the line in
+    # Windows' installed apps to the installer that made them.
+    $portable = Join-Path $PackOut 'OctoPreview-win-Portable.zip'
+    $layout = 'dist\installer-layout'
+    Remove-Item -LiteralPath $layout -Recurse -ErrorAction SilentlyContinue
+    Expand-Archive -LiteralPath $portable -DestinationPath $layout
+    foreach ($needed in 'Update.exe', '.portable', 'OctoPreview.exe', 'current\OctoPreview.exe', 'current\sq.version') {
+        if (-not (Test-Path -LiteralPath (Join-Path $layout $needed))) { throw "vpk's portable zip has no $needed - the installer is built from it" }
+    }
+    $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
+    if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) is not on this machine, and the installer is made with it. GitHub's build machines carry it; here it would have to be installed." }
+    $setup = Join-Path $PackOut 'OctoPreview-win-Setup.exe'
+    Remove-Item -LiteralPath $setup -ErrorAction SilentlyContinue
+    # The exe's own four numbers (version and build), for the check that keeps an old installer from putting an older program over a newer one.
+    $numeric = ($Version -replace '-.*$', '') + ".$n"
+    & $iscc /Qp "/DVersion=$Version" "/DNumeric=$numeric" "/DSource=$((Resolve-Path $layout).Path)" "/DOut=$((Resolve-Path $PackOut).Path)" installer\OctoPreview.iss
+    if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+    if (-not (Test-Path -LiteralPath $setup)) { throw "ISCC made no $setup" }
+
+    # The portable zip itself is not for the release page: the upload would put
+    # it there, a download nobody agreed on.
+    Remove-Item -LiteralPath $portable -ErrorAction SilentlyContinue
     $assets = Join-Path $PackOut 'assets.win.json'
     if (Test-Path $assets) {
         # Written out by hand: Windows PowerShell and PowerShell 7 turn a list into JSON differently.

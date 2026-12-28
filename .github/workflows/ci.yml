@@ -46,3 +46,45 @@ jobs:
           name: test-results
           path: TestResults
           retention-days: 14
+
+  # The installer is built and run for real: installed, started, removed, made
+  # to bring .NET 8 itself, and its pages photographed in both languages
+  # (tools/installer-check.ps1). Inno Setup is on GitHub's Windows machines.
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_UI_LANGUAGE: en
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Desktop-sized screen
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          ./build.ps1 -NoBump -Installer -PackOut release
+          if ((Get-Content src/OctoPreview/OctoPreview.csproj -Raw) -notmatch '<Version>([^<]+)</Version>') { throw "no <Version> in the project" }
+          "PACK_VERSION=$($Matches[1].Trim())" >> $env:GITHUB_ENV
+
+      - name: Try the installer
+        shell: powershell
+        run: ./tools/installer-check.ps1 -Setup release/OctoPreview-win-Setup.exe -Version $env:PACK_VERSION -NoRuntime -Pictures pictures
+
+      - name: Keep the installer and its pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            release/OctoPreview-win-Setup.exe
+            pictures
+          retention-days: 14

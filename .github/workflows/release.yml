@@ -1,4 +1,4 @@
-# Makes a release: the installer, the update packages and the zip, as a GitHub
+# Makes a release: the installer and the update packages, as a GitHub
 # release the installed copies update from.
 #
 # Run by hand (Actions -> Release -> Run workflow) on main of the public
@@ -114,6 +114,12 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -NoBump -Installer -PackOut release -Previous previous
 
+      # Before anything goes up: the installer is run for real on this machine -
+      # installed, started, removed - and made to bring .NET 8 itself.
+      - name: Try the installer
+        shell: powershell
+        run: ./tools/installer-check.ps1 -Setup release/OctoPreview-win-Setup.exe -Version $env:PACK_VERSION -NoRuntime
+
       - name: Upload the release
         shell: pwsh
         run: |
@@ -124,12 +130,18 @@ jobs:
               --tag "v$env:PACK_VERSION" --releaseName "OctoPreview $env:PACK_VERSION" --targetCommitish $env:GITHUB_SHA @flags
           if ($LASTEXITCODE -ne 0) { throw "vpk upload failed with exit code $LASTEXITCODE" }
 
-      # The copy that is not installed: the same exe in a zip, for whoever wants it that way.
-      - name: Add the zip
+      # What a release page shows (owner 28.12: "достаточно экзешника и сорс
+      # кода"): the installer, and the two files an installed copy updates by -
+      # the package and releases.win.json. Without those two "Update" finds
+      # nothing, so they stay. RELEASES is the feed of the tools Velopack grew
+      # out of (Squirrel); nobody is coming to us from one, and vpk uploads it
+      # all the same, so it is taken off here. The plain zip is not put up at
+      # all: it is a working build's shape, made by build.ps1 for a tester.
+      - name: Take the old feed file off
         shell: pwsh
         run: |
-          gh release upload "v$env:PACK_VERSION" "dist/OctoPreview-$env:PACK_VERSION-needs-dotnet8.zip" --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw "the zip was not added to the release" }
+          gh release delete-asset "v$env:PACK_VERSION" RELEASES --yes --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { "RELEASES was not there to take off"; $global:LASTEXITCODE = 0 }
 
       - name: Keep what was made
         if: always()
