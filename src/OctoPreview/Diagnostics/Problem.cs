@@ -172,6 +172,8 @@ public static class Problems
     public static readonly Problem UpdateApply      = new("UPD-05", "the updater did not start - the program stays as it is");
     public static readonly Problem UpdatePage       = new("UPD-06", "the release page did not open in the browser");
     public static readonly Problem UpdateStartStep  = new("UPD-07", "the installer's part of the start failed - started without it");
+    public static readonly Problem UninstallStart   = new("UPD-08", "the uninstaller did not start - the program stays");
+    public static readonly Problem UninstallLeft    = new("UPD-09", "the uninstall could not remove some of the program's files");
 
     /// <summary>Every problem above, for the test that keeps the codes unique and documented.</summary>
     public static IReadOnlyList<Problem> All { get; } = typeof(Problems)

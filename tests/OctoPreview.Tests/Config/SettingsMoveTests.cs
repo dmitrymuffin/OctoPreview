@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text.Json.Nodes;
 using OctoPreview.Config;
+using OctoPreview.Localization;
 using Xunit;
 
 namespace OctoPreview.Tests.Config;
@@ -142,6 +143,81 @@ public sealed class SettingsMoveTests : IDisposable
     /// On a copy of real settings: set OCTOPREVIEW_MOVE_SAMPLE to a config.json
     /// and the round trip runs on it, saying what it carried. Nothing otherwise.
     /// </summary>
+    // ---- the settings file itself (28.12) ----------------------------------------------
+
+    [Fact]
+    public void TheSettingsFileItselfReadsAsOursAndSaysWhatItHolds()
+    {
+        var config = Setup();
+        var bare = Path.Combine(_dir, "kept", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(bare)!);
+        File.WriteAllText(bare, config.Snapshot());
+
+        Assert.True(SettingsMove.LooksOurs(bare));
+        var package = SettingsMove.ReadAny(bare);
+
+        Assert.Equal(bare, package.Path);
+        Assert.Equal(1, package.Profiles);   // settings read always have the one profile they are in
+        Assert.Equal(1, package.Groups);
+        Assert.Equal(2, package.Pilots);
+        Assert.Equal(0, package.Sounds);
+
+        var said = SettingsMove.Describe(package).Split('\n');
+        Assert.Equal(L.T("MoveWillReplace"), said[0]);
+        Assert.Contains("  " + L.T("MoveHoldsGroups", 1), said);
+        Assert.Contains("  " + L.T("MoveHoldsPilots", 2), said);
+        Assert.Equal(L.T("MoveKeepsCurrent"), said[^1]);
+    }
+
+    [Fact]
+    public void AnotherToolsFileAndABrokenOneAreNotOurs()
+    {
+        var eveO = Path.Combine(_dir, "EVE-O Preview.json");
+        File.WriteAllText(eveO, """{ "ConfigVersion": 1, "FlatLayout": { "EVE - Fake Pilot 17": "10, 20" }, "Profiles": 3 }""");
+        var broken = Path.Combine(_dir, "broken.json");
+        File.WriteAllText(broken, "{ not json");
+
+        Assert.False(SettingsMove.LooksOurs(eveO));
+        Assert.False(SettingsMove.LooksOurs(broken));
+        Assert.False(SettingsMove.LooksOurs(Path.Combine(_dir, "nothing-here.json")));
+        Assert.Throws<InvalidDataException>(() => SettingsMove.ReadAny(eveO));
+    }
+
+    [Fact]
+    public void AZipIsOursToReadWhateverItIsNamed()
+    {
+        var zip = Path.Combine(_dir, "backup.bin");
+        SettingsMove.Export(Setup(), zip);
+
+        Assert.True(SettingsMove.LooksOurs(zip));
+        Assert.Equal(2, SettingsMove.ReadAny(zip).Pilots);
+    }
+
+    [Fact]
+    public void AnOldUnsignedFilePutInPlaceIsNotRepairedFromTheSettingsItReplaced()
+    {
+        // The settings in use, saved and signed the usual way, with a choice the old file knows nothing of.
+        var target = Path.Combine(_dir, "pc", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var current = Setup();
+        current.CloseToTray = false;
+        File.WriteAllText(target, current.Snapshot());
+        File.WriteAllText(ConfigRepair.SignedCopyOf(target), current.Snapshot());
+
+        // An old copy, as a build from before the signing left it: unsigned, and without that field.
+        var old = System.Text.Json.Nodes.JsonNode.Parse(Setup().Snapshot())!.AsObject();
+        old.Remove(nameof(AppConfig.SavedBy));
+        old.Remove(nameof(AppConfig.CloseToTray));
+        var bare = Path.Combine(_dir, "old-copy.json");
+        File.WriteAllText(bare, old.ToJsonString());
+
+        SettingsMove.Apply(SettingsMove.ReadAny(bare), target);
+        var after = AppConfig.Load(target);
+
+        // The file's own answer - none, so the default - and not the one of the settings it replaced.
+        Assert.True(after.CloseToTray);
+    }
+
     [Fact]
     public void ARealSetupSurvivesTheTrip()
     {

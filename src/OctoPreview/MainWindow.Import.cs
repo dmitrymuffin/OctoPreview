@@ -10,8 +10,8 @@ using OctoPreview.Import;
 namespace OctoPreview;
 
 /// <summary>
-/// The import from EVE-O or EVE-X Preview, over the whole window - see
-/// Controls/ImportWindow. One window for the three ways in: the first start's
+/// The import from EVE-O or EVE-X Preview, or from a file of OctoPreview's own
+/// settings, over the whole window - see Controls/ImportWindow. One window for the three ways in: the first start's
 /// question, the profile menu and Settings.
 ///
 /// The first start asks once, of a player with nothing of their own - no
@@ -67,13 +67,7 @@ public partial class MainWindow
         ImportWindow? window = null;
         window = new ImportWindow(
             pick: PickForeign,
-            read: chosen => (ForeignImport.TryRead(chosen, out var failure), failure),
-            take: plan =>
-            {
-                var profile = ForeignImport.Make(_config, plan);
-                Save();
-                made(profile);
-            },
+            read: chosen => ReadForImport(chosen, made),
             welcome, file);
         window.Closed += _ =>
         {
@@ -85,13 +79,55 @@ public partial class MainWindow
         layers.Children.Insert(layers.Children.Count - 1, window);
     }
 
+    /// <summary>
+    /// Whose file it is, and what a yes to it does. A file of another tool makes
+    /// a new profile beside the player's own; a file of OctoPreview's settings -
+    /// the zip, or the settings file itself - replaces the settings whole and
+    /// starts the program again (see MainWindow.Move).
+    /// </summary>
+    private (ImportOffer? Offer, string? Failure) ReadForImport(string file, Action<Profile> made)
+    {
+        if (SettingsMove.LooksOurs(file))
+        {
+            if (SamePath(file, AppConfig.DefaultPath))
+            {
+                DevLog.Note("import", $"{file} is the settings file in use");
+                return (null, Localization.L.T("ImportOwnSame"));
+            }
+            if (GlobalPanel.ReadSettings(file, out var notOurs) is not { } package) return (null, notOurs);
+            return (new ImportOffer("OctoPreview", SettingsMove.Describe(package),
+                $"{package.Profiles} profiles, {package.Groups} groups, {package.Pilots} pilots - the settings replaced whole",
+                () => PutInPlace(package)), null);
+        }
+
+        if (ForeignImport.TryRead(file, out var failure) is not { } plan) return (null, failure);
+        return (new ImportOffer(plan.Source, ForeignImport.Describe(plan),
+            $"{plan.Previews.Count} previews, {plan.Groups.Count} groups",
+            () =>
+            {
+                var profile = ForeignImport.Make(_config, plan);
+                Save();
+                made(profile);
+            }), null);
+    }
+
+    private static bool SamePath(string one, string other)
+    {
+        try { return string.Equals(Path.GetFullPath(one), Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception caught) when (caught is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            ExceptionWatch.Caught(caught);
+            return false;
+        }
+    }
+
     /// <summary>The file choice for either tool, opened where such a file is likely to lie.</summary>
     private string? PickForeign()
     {
         var (folder, found) = ForeignTool.WhereAny();
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = "EVE-O / EVE-X Preview (*.json)|*.json",
+            Filter = "EVE-O / EVE-X Preview, OctoPreview (*.json;*.zip)|*.json;*.zip",
             InitialDirectory = Directory.Exists(folder) ? folder : "",
             FileName = found is null ? "" : Path.GetFileName(found),
         };

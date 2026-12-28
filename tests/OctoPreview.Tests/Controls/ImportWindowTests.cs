@@ -38,6 +38,8 @@ public sealed class ImportWindowTests
     {
         public string? File = @"C:\tools\EVE-O Preview.json";
         public ImportPlan? Read = Plan();
+        /// <summary>A file of OctoPreview's own settings in place of another tool's.</summary>
+        public ImportOffer? Own;
         public string? Failure;
         public int Asked;
         public readonly List<ImportPlan> Taken = new();
@@ -51,8 +53,9 @@ public sealed class ImportWindowTests
         before?.Invoke(scene);
         scene.Window = new ImportWindow(
             () => { scene.Asked++; return scene.File; },
-            _ => (scene.Read, scene.Failure),
-            plan => scene.Taken.Add(plan),
+            _ => scene.Own is { } own ? (own, null) : (scene.Read is { } plan
+                ? new ImportOffer(plan.Source, ForeignImport.Describe(plan), "a plan", () => scene.Taken.Add(plan))
+                : null, scene.Failure),
             welcome, file);
         scene.Window.Closed += imported => scene.Closed.Add(imported);
         return scene;
@@ -229,6 +232,31 @@ public sealed class ImportWindowTests
     });
 
     /// <summary>Both steps over a page, for an eye to check: set OCTOPREVIEW_SHOT_FIRSTRUN to a folder.</summary>
+    private static ImportOffer Own(Action take) => new("OctoPreview",
+        OctoPreview.Config.SettingsMove.Describe(new OctoPreview.Config.SettingsMove.Package(
+            @"C:\kept\config.json", "{}", new DateTime(2026, 12, 28), "1.0.0-beta", 6, 8, 23, 5, 15, 0, new Dictionary<string, byte[]>())),
+        "our own", take);
+
+    [Fact]
+    public void AFileOfOurOwnSettingsSaysWhatItHoldsAndThatItReplacesEverything() => Sta.Run(() =>
+    {
+        var taken = 0;
+        var scene = Make(before: s => s.Own = Own(() => taken++));
+
+        Click(ById<Button>(scene.Window, "import.choose"));
+
+        var said = All<TextBlock>(ById<ScrollViewer>(scene.Window, "import.plan")).Select(t => t.Text).ToList();
+        Assert.Equal(L.T("MoveWillReplace"), said[0]);
+        Assert.Contains(L.T("MoveHoldsProfiles", 6), said);
+        Assert.Contains(L.T("MoveHoldsGroups", 8), said);
+        Assert.Equal(L.T("MoveKeepsCurrent"), said[^1]);
+        Assert.Contains(All<TextBlock>(scene.Window), t => t.Text == L.T("FirstRunPlanTitle", "OctoPreview"));
+
+        Click(ById<Button>(scene.Window, "import.take"));
+        Assert.Equal(1, taken);
+        Assert.Equal(new[] { true }, scene.Closed);
+    });
+
     [Fact]
     public void Pictures() => Sta.Run(() =>
     {
@@ -263,6 +291,10 @@ public sealed class ImportWindowTests
             var unfit = Make(welcome: false, file: scene.File, before: s => { s.Read = null; s.Failure = scene.Failure; });
             window.Children.Add(unfit.Window);
             Picture(window, Path.Combine(folder, "6-asked-failure.png"), 1150, 720);
+            window.Children.Remove(unfit.Window);
+            var own = Make(welcome: false, file: scene.File, before: s => s.Own = Own(() => { }));
+            window.Children.Add(own.Window);
+            Picture(window, Path.Combine(folder, "7-own-settings.png"), 1150, 720);
         }
         finally { L.Current = was; }
     });

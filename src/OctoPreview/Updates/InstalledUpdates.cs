@@ -61,8 +61,9 @@ public sealed class InstalledUpdates : IReleaseFeed
             VelopackApp.Build()
                 .SetArgs(args)
                 .SetLogger(new ToDevLog())
-                // "Start with Windows" points at the copy being taken out.
-                .OnBeforeUninstallFastCallback(_ => Autostart.Remove())
+                // "Start with Windows" points at the copy being taken out, and
+                // what the program wrote for itself goes with it - see Uninstall.
+                .OnBeforeUninstallFastCallback(_ => Uninstall.Run())
                 .Run();
         }
         catch (Exception ex)

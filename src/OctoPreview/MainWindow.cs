@@ -514,8 +514,10 @@ public sealed partial class MainWindow : Window
         // A copy run on settings of its own (a test, a bench) is not one to start with Windows.
         var ownSettings = Environment.GetEnvironmentVariable("OCTOPREVIEW_CONFIG") is { Length: > 0 };
         IAutostart? autostart = ownSettings || FakeClients.Wanted || Environment.ProcessPath is not { Length: > 0 } exe ? null : new Autostart(exe);
-        var panel = new GlobalPanel(_config, _folders, Save, autostart);
+        var installed = !ownSettings && !FakeClients.Wanted && Updates.InstalledUpdates.LooksInstalled(Environment.ProcessPath);
+        var panel = new GlobalPanel(_config, _folders, Save, autostart, installed);
         _globalPanel = panel;
+        panel.UninstallRequested += AskToUninstall;
         panel.RestartRequested += () => Restart();
         panel.StatusChanged += UpdateStatus;
         panel.KillmailsChanged += () => _killStream?.Wake();

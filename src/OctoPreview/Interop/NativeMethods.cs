@@ -25,6 +25,14 @@ public struct POINT
 /// </summary>
 internal static class NativeMethods
 {
+    /// <summary>
+    /// MessageBox that answers itself after a time: returns 32000 then. Not in
+    /// the headers, exported by user32 since Windows XP. For the one question
+    /// asked where nobody may be left waiting - see Updates/Uninstall.
+    /// </summary>
+    [DllImport("user32.dll", EntryPoint = "MessageBoxTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int MessageBoxTimeout(IntPtr owner, string text, string caption, uint type, ushort language, uint milliseconds);
+
     public const int GWL_EXSTYLE = -20;
 
     public const int WS_EX_TRANSPARENT = 0x00000020;

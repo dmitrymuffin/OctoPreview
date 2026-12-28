@@ -38,6 +38,11 @@ public sealed partial class GlobalPanel : Grid
     /// <summary>The player pressed "reset everything". Asking whether they meant it is the window's job.</summary>
     public event Action? ResetRequested;
 
+    /// <summary>"Remove OctoPreview" was pressed. The questions and the uninstall are the window's.</summary>
+    public event Action? UninstallRequested;
+
+    private readonly bool _installed;
+
     /// <summary>Raised with the id of a profile made from another tool's settings, for the host to switch to.</summary>
     public event Action<string>? ImportedProfile;
 
@@ -67,8 +72,10 @@ public sealed partial class GlobalPanel : Grid
     /// <param name="folders">The log folders in force for this run, to tell a typed path that differs from them.</param>
     /// <param name="save">Writes the settings down.</param>
     /// <param name="autostart">"Start with Windows"; null for a copy that is not to have the row - a test, a copy run on settings of its own.</param>
-    public GlobalPanel(AppConfig config, LogFolders folders, Action save, IAutostart? autostart = null)
+    /// <param name="installed">True for a copy the installer put in: only such a copy has "Remove OctoPreview", for there is an uninstaller to start.</param>
+    public GlobalPanel(AppConfig config, LogFolders folders, Action save, IAutostart? autostart = null, bool installed = false)
     {
+        _installed = installed;
         _config = config;
         _folders = folders;
         _save = save;
@@ -327,10 +334,21 @@ public sealed partial class GlobalPanel : Grid
         reset.Foreground = Ui.Danger;
         reset.Click += (_, _) => ResetRequested?.Invoke();
 
-        return Ui.SettingGroup(L.T("AppSettingsSection"),
-            MoveRow(),
-            import,
-            Ui.SettingRow(L.T("ResetRow"), null, reset));
+        var rows = new List<UIElement> { MoveRow(), import, Ui.SettingRow(L.T("ResetRow"), null, reset) };
+
+        // Taking the program off the computer (owner 28.12). Only an installed
+        // copy has an uninstaller to start; a zip copy is removed by deleting
+        // its file, and a button that could not do that would be a dead one.
+        if (_installed)
+        {
+            var remove = Ui.Button(L.T("UninstallButton"));
+            AutomationProperties.SetAutomationId(remove, "settings.uninstall");
+            remove.Foreground = Ui.Danger;
+            remove.Click += (_, _) => UninstallRequested?.Invoke();
+            rows.Add(Ui.SettingRow(L.T("UninstallRow"), null, remove));
+        }
+
+        return Ui.SettingGroup(L.T("AppSettingsSection"), rows.ToArray());
     }
 
     /// <summary>
@@ -737,7 +755,7 @@ public sealed partial class GlobalPanel : Grid
         failure = null;
         try
         {
-            var package = Config.SettingsMove.Read(file);
+            var package = Config.SettingsMove.ReadAny(file);
             DevLog.Note("move", $"read {file}: from {package.ExportedBy} at {package.ExportedAt:yyyy-MM-dd HH:mm}, " +
                                 $"{package.Profiles} profile(s), {package.Groups} group(s), {package.Pilots} pilot(s), {package.Sounds} sound(s)");
             return package;

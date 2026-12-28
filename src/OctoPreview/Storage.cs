@@ -28,6 +28,9 @@ internal static class Storage
     /// </summary>
     public static string Folder => FolderFor(Environment.GetEnvironmentVariable("OCTOPREVIEW_CONFIG"), Home);
 
+    /// <summary>True for a copy run against a settings file of its own: its folder is not the player's.</summary>
+    public static bool IsOwn => !string.Equals(Folder, Home, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The rule above, apart from the environment, for a test.</summary>
     internal static string FolderFor(string? custom, string home) =>
         custom is { Length: > 0 } && Path.GetDirectoryName(Path.GetFullPath(custom)) is { Length: > 0 } beside

@@ -83,6 +83,16 @@ public partial class MainWindow
             return;
         }
 
+        PutInPlace(package);
+    }
+
+    /// <summary>
+    /// The settings of a file the player said yes to, in place of these, and the
+    /// program started again on them. The yes is the caller's: the question
+    /// above, or the import's window, which shows the same before its button.
+    /// </summary>
+    private void PutInPlace(SettingsMove.Package package)
+    {
         // What waits goes down first, then nothing of these settings may be
         // written again: the new ones are about to be on disk.
         AppConfig.FlushSaves();

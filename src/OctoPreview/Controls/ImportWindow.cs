@@ -12,8 +12,8 @@ using OctoPreview.Localization;
 namespace OctoPreview.Controls;
 
 /// <summary>
-/// The import from EVE-O Preview or EVE-X Preview, as a window over the whole
-/// program. One window for every way in (28.12): the first start, the profile
+/// The import from EVE-O Preview, EVE-X Preview or a file of OctoPreview's
+/// own settings, as a window over the whole program. One window for every way in (28.12): the first start, the profile
 /// menu and Settings - the last two asked with a system message box before.
 ///
 /// On the first start it asks one thing - import the setup, or skip. One
@@ -35,8 +35,7 @@ namespace OctoPreview.Controls;
 public sealed class ImportWindow : Grid
 {
     private readonly Func<string?> _pick;
-    private readonly Func<string, (ImportPlan? Plan, string? Failure)> _read;
-    private readonly Action<ImportPlan> _take;
+    private readonly Func<string, (ImportOffer? Offer, string? Failure)> _read;
     private readonly ContentControl _step = new() { Focusable = false };
     private readonly TextBlock _failure = new()
     {
@@ -55,18 +54,16 @@ public sealed class ImportWindow : Grid
     /// <summary>Answered: true when a setup was brought over, false when skipped.</summary>
     public event Action<bool>? Closed;
 
-    /// <param name="pick">Asks the player for the other tool's settings file; null when they let it go.</param>
-    /// <param name="read">Reads the file: the plan, or why not.</param>
-    /// <param name="take">Makes the profile of the plan the player agreed to.</param>
+    /// <param name="pick">Asks the player for the settings file; null when they let it go.</param>
+    /// <param name="read">Reads the file: what it would bring, or why not.</param>
     /// <param name="welcome">The first start: the welcome, the question and "Skip". Off, the window is the import asked for.</param>
     /// <param name="file">A file already chosen, to read at once.</param>
-    public ImportWindow(Func<string?> pick, Func<string, (ImportPlan? Plan, string? Failure)> read, Action<ImportPlan> take,
+    public ImportWindow(Func<string?> pick, Func<string, (ImportOffer? Offer, string? Failure)> read,
                         bool welcome = true, string? file = null)
     {
         _welcome = welcome;
         _pick = pick;
         _read = read;
-        _take = take;
         AutomationProperties.SetAutomationId(this, "import.window");
         AutomationProperties.SetAutomationId(_failure, "import.failure");
 
@@ -175,15 +172,15 @@ public sealed class ImportWindow : Grid
     /// <summary>Reads a chosen file: on to what it holds, or why not, under the button.</summary>
     private void Take(string file)
     {
-        var (plan, failure) = _read(file);
-        if (plan is null)
+        var (offer, failure) = _read(file);
+        if (offer is null)
         {
             _failure.Text = failure ?? "";
             _failure.Visibility = Visibility.Visible;
             return;
         }
 
-        Show(plan, file);
+        Show(offer, file);
     }
 
     private void Skip()
@@ -194,12 +191,12 @@ public sealed class ImportWindow : Grid
 
     // ---- the second step: what the file holds ----------------------------------------------
 
-    private void Show(ImportPlan plan, string file)
+    private void Show(ImportOffer offer, string file)
     {
         _asking = false;
         var body = new StackPanel();
 
-        var title = Title(L.T("FirstRunPlanTitle", plan.Source));
+        var title = Title(L.T("FirstRunPlanTitle", offer.Source));
         title.TextAlignment = TextAlignment.Left;
         body.Children.Add(title);
         body.Children.Add(new TextBlock
@@ -214,7 +211,7 @@ public sealed class ImportWindow : Grid
         // The same words the import under Settings asks with, line by line:
         // a line set in from the left is an item of the line above it.
         var lines = new StackPanel();
-        foreach (var line in ForeignImport.Describe(plan).Split('\n'))
+        foreach (var line in offer.Lines.Split('\n'))
         {
             if (line.Length == 0) { lines.Children.Add(new Border { Height = Ui.Gap2 }); continue; }
 
@@ -244,8 +241,8 @@ public sealed class ImportWindow : Grid
         take.Margin = new Thickness(Ui.Gap2, 0, 0, 0);
         take.Click += (_, _) =>
         {
-            Diagnostics.DevLog.Note(Area, $"imported from {plan.Source}: {plan.Previews.Count} previews, {plan.Groups.Count} groups");
-            _take(plan);
+            Diagnostics.DevLog.Note(Area, $"imported from {offer.Source}: {offer.Logged}");
+            offer.Take();
             Closed?.Invoke(true);
         };
 

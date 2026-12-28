@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using OctoPreview.Localization;
 
 namespace OctoPreview.Config;
 
@@ -196,6 +197,80 @@ public static class SettingsMove
             config.Alerts.Count(r => r.Enabled), sounds.Count, sounds);
     }
 
+    // ---- the settings file itself ---------------------------------------------------
+
+    /// <summary>
+    /// A file of OctoPreview's settings in either shape (owner 28.12, "импорт из
+    /// нашего собственного превью"): the zip "Save to a file" writes, or the
+    /// settings file as it lies in the program's folder - config.json or one of
+    /// its copies - which is what is left when the program is removed and its
+    /// settings kept, and what a player copies by hand from another computer.
+    /// Throws as <see cref="Read"/> does.
+    /// </summary>
+    public static Package ReadAny(string path) => LooksZipped(path) ? Read(path) : ReadBare(path);
+
+    /// <summary>
+    /// True for a file the import should read as OctoPreview's own and not as
+    /// another tool's: any zip, and a JSON file with the two lists every
+    /// settings file of ours has and neither EVE-O's nor EVE-X's does. A file
+    /// that does not open or parse is not ours to say - the other reader names
+    /// what is wrong with it.
+    /// </summary>
+    public static bool LooksOurs(string path)
+    {
+        try { return LooksZipped(path) || IsSettings(JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8))); }
+        catch (Exception caught) when (caught is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Diagnostics.ExceptionWatch.Caught(caught);
+            return false;
+        }
+    }
+
+    private static bool LooksZipped(string path)
+    {
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return true;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return file.ReadByte() == 'P' && file.ReadByte() == 'K';
+        }
+        catch (Exception caught) when (caught is IOException or UnauthorizedAccessException)
+        {
+            Diagnostics.ExceptionWatch.Caught(caught);
+            return false;
+        }
+    }
+
+    private static bool IsSettings(JsonNode? node) =>
+        node is JsonObject settings && settings[nameof(AppConfig.Profiles)] is JsonArray && settings[nameof(AppConfig.CharacterGroups)] is JsonArray;
+
+    /// <summary>The settings file as it is: no manifest, no sounds of its own - the rules keep the paths they had.</summary>
+    private static Package ReadBare(string path)
+    {
+        var json = File.ReadAllText(path, Encoding.UTF8);
+        if (JsonNode.Parse(json) is not JsonObject node || !IsSettings(node))
+            throw new InvalidDataException("not a settings file of OctoPreview");
+
+        var config = AppConfig.FromJson(json);
+        return new Package(path, json, File.GetLastWriteTime(path), Word(node, nameof(AppConfig.SavedBy)) ?? "",
+            config.Profiles.Count, config.CharacterGroups.Count(g => !g.Hot), config.KnownCharacters.Count, config.Accounts().Count(),
+            config.Alerts.Count(r => r.Enabled), 0, new Dictionary<string, byte[]>());
+    }
+
+    /// <summary>
+    /// What a file of our own settings holds and what a yes does, for the
+    /// import's window: a line set in by two spaces is an item of the one above.
+    /// </summary>
+    public static string Describe(Package package) => string.Join("\n",
+        L.T("MoveWillReplace"),
+        "  " + L.T("MoveHoldsProfiles", package.Profiles),
+        "  " + L.T("MoveHoldsGroups", package.Groups),
+        "  " + L.T("MoveHoldsPilots", package.Pilots),
+        "  " + L.T("MoveHoldsAccounts", package.Accounts),
+        "  " + L.T("MoveHoldsRules", package.Rules),
+        "",
+        L.T("MoveKeepsCurrent"));
+
     /// <summary>A word of the manifest, or null when it is missing or is not a word.</summary>
     private static string? Word(JsonObject from, string name) =>
         from[name] is JsonValue value && value.TryGetValue<string>(out var word) ? word : null;
@@ -245,6 +320,12 @@ public static class SettingsMove
 
         // Nothing to welcome a player to who brought their setup along.
         node["Welcomed"] = true;
+
+        // Written by this build, and signed so. A file from before the signed
+        // settings - an old copy, a zip of an old build - would otherwise be
+        // "repaired" at the next start from the signed copy of the settings it
+        // has just replaced: the two setups mixed, field by field.
+        node[nameof(AppConfig.SavedBy)] = Branding.Version;
 
         var temp = configPath + ".import";
         File.WriteAllText(temp, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
