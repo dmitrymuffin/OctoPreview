@@ -1,0 +1,53 @@
+OctoPreview
+https://github.com/dmitrymuffin/OctoPreview
+Copyright (c) 2026 dmitrymuffin. MIT licence, see LICENSE.
+
+
+EVE Online
+
+OctoPreview is a tool for EVE Online (https://www.eveonline.com), a game by
+Fenris Creations (https://www.fenris.com), the studio known until 2026 as
+CCP Games. It shows pilots' portraits and icons from the EVE Online image
+server and names from the EVE Online API, under the Developer License
+Agreement (https://developers.eveonline.com/license-agreement).
+
+That agreement is still published in the name of CCP hf. and asks for this
+notice:
+
+© 2014 CCP hf. All rights reserved. "EVE", "EVE Online", "CCP", and all related
+logos and images are trademarks or registered trademarks of CCP hf.
+
+The studio's own sites now say it this way:
+
+EVE Online® and Fenris Creations™ and all related logos and other elements are
+trademarks of Fenris Creations. ©2026 Fenris Creations. All rights reserved.
+
+OctoPreview is not made, endorsed or supported by Fenris Creations.
+
+
+EVE-O Preview and EVE-X Preview
+
+OctoPreview imports settings from these two tools, and the front page shows
+their icons to say so. Both are other people's work, under the MIT licence.
+
+EVE-O Preview
+https://github.com/Proopai/eve-o-preview
+Copyright (c) 2010-2016 StinkRay, Makari Aeron, CCP FoxFour, Anton V/ Kasyanov
+
+EVE-X Preview
+https://github.com/g0nzo83/EVE-X-Preview
+Copyright (c) 2024 g0nzo83
+
+
+Velopack
+
+The installer and the updates are made with Velopack, under the MIT licence.
+https://github.com/velopack/velopack
+Copyright (c) 2021 Caelan Sayler
+Copyright (c) 2024 Velopack Ltd.
+
+
+zKillboard
+
+Killmails, when the player turns them on, come from zKillboard
+(https://zkillboard.com).

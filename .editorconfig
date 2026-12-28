@@ -1,0 +1,28 @@
+root = true
+
+# What the build holds the code to. Deliberately short: these are the rules
+# that catch something left behind - a member nobody calls, a value nobody
+# reads - and the build reports them on every machine (Directory.Build.props
+# switches the checking on). Layout and naming follow the code around them.
+
+[*.cs]
+charset = utf-8
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# A private member that is never used, or written and never read.
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+
+# A value assigned and thrown away; a parameter nothing looks at.
+dotnet_diagnostic.IDE0059.severity = warning
+dotnet_diagnostic.IDE0060.severity = warning
+
+# The collection-initializer analyzer throws on this SDK instead of reporting
+# (AD0001). It only ever had a suggestion to make.
+dotnet_diagnostic.IDE0028.severity = none
+dotnet_style_collection_initializer = false
+dotnet_style_prefer_collection_expression = never

@@ -1,0 +1,20 @@
+{
+  "Preview": { "Scale": 25, "Opacity": 235, "FrameColour": "#A05A5A5A", "ActiveColour": "#FF5AAAFF", "ShowLabels": true },
+  "Profiles": [
+    {
+      "Id": "p1", "Name": "Default", "Protected": true,
+      "Placements": { "Fake Pilot 14": { "Left": 0, "Top": 0 }, "Fake Pilot 24": { "Left": 954, "Top": 87, "Scale": 40 } },
+      "BlankPlacements": { "1": { "Left": 160, "Top": 0 } },
+      "ClientFrameColours": { "Fake Pilot 24": "#FFFFD54A" },
+      "Groups": [ "g1" ], "Scale": 25, "Opacity": 235
+    }
+  ],
+  "ActiveProfileId": "p1",
+  "CharacterGroups": [ { "Id": "g1", "Name": "Belts", "Members": [ "Fake Pilot 14", "Fake Pilot 24" ], "Next": "Mouse5" } ],
+  "Alerts": [
+    { "Kind": "TackleOnUs", "Enabled": false, "CooldownMs": 7000 },
+    { "Kind": "DamageInPvp", "MinAmount": 1 }
+  ],
+  "WatchGameLogs": true,
+  "Language": "ru"
+}

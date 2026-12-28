@@ -1,0 +1,142 @@
+# Makes a release: the installer, the update packages and the zip, as a GitHub
+# release the installed copies update from.
+#
+# Run by hand (Actions -> Release -> Run workflow) on main of the public
+# repository, after a build was carried there (tools\public-snapshot.ps1 in the
+# working repository writes the build's number to BUILD). It is left as a DRAFT
+# unless "publish" is ticked: nobody is offered the build until the draft is
+# looked at and published on GitHub.
+#
+# What it does is what .\build.ps1 -Installer does at home, plus the two ends:
+# the last release's packages are fetched first, so that a small delta is made
+# against them, and the result is uploaded with vpk, which also writes
+# releases.win.json - the list the installed copies read.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Working build number (kept in the logs, not shown) - leave empty to take it from BUILD"
+        required: false
+        type: string
+      publish:
+        description: "Publish at once (off: a draft to look at first)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_UI_LANGUAGE: en
+      GH_TOKEN: ${{ github.token }}
+      REPO_URL: https://github.com/${{ github.repository }}
+      BUILD_INPUT: ${{ inputs.build }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: throw "releases are made from main, this is ${{ github.ref }}"
+
+      # A release in the working repository (-dev) reaches nobody: the copies
+      # people have look for updates in the other one. Told by the name and not
+      # by "private", so the other one can be rehearsed before it is opened.
+      - name: Not in the working repository
+        if: endsWith(github.event.repository.name, '-dev')
+        shell: pwsh
+        run: throw "releases are made in the repository people download from, not in ${{ github.event.repository.name }}"
+
+      - uses: actions/checkout@v4
+
+      - name: Desktop-sized screen
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # The release goes out as the project's version - 1.0.0-beta - and that is
+      # its tag and its name. The build number (BUILD, as it was carried, or one
+      # typed in at the start) only says which working build this was; it is in
+      # the copy's logs, not in what the public sees.
+      #
+      # A beta is published as an ordinary release, not a GitHub pre-release:
+      # the whole program is in beta, and GitHub's "latest" - the download
+      # button's address - passes pre-releases over.
+      - name: The build's number and version
+        shell: pwsh
+        run: |
+          $n = 0
+          $given = if ($env:BUILD_INPUT) { $env:BUILD_INPUT } else { (Get-Content BUILD -Raw).Trim() }
+          if (-not [int]::TryParse($given, [ref]$n) -or $n -le 0) { throw "not a build number: $given" }
+          Set-Content BUILD -Value "$n" -Encoding ascii -NoNewline
+          if ((Get-Content src/OctoPreview/OctoPreview.csproj -Raw) -notmatch '<Version>([^<]+)</Version>') { throw "no <Version> in the project" }
+          $version = $Matches[1].Trim()
+          $pack = $version
+          $pre = 'false'
+          gh release view "v$pack" --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { throw "release v$pack is already there" }
+          $global:LASTEXITCODE = 0
+          "BUILD_NUMBER=$n"   >> $env:GITHUB_ENV
+          "PACK_VERSION=$pack" >> $env:GITHUB_ENV
+          "PRERELEASE=$pre"   >> $env:GITHUB_ENV
+          "build $n, version $pack, pre-release: $pre"
+
+      - name: Test
+        run: dotnet test tests/OctoPreview.Tests -c Release
+
+      - name: The packer
+        run: dotnet tool restore
+
+      # Not there for the very first release: then the installer and the full package are all there is.
+      - name: The last release's packages
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $flags = @()
+          if ($env:PRERELEASE -eq 'true') { $flags += '--pre' }
+          dotnet vpk download github --repoUrl $env:REPO_URL --outputDir previous --token $env:GH_TOKEN @flags
+
+      - name: Build and pack
+        shell: pwsh
+        run: ./build.ps1 -NoBump -Installer -PackOut release -Previous previous
+
+      - name: Upload the release
+        shell: pwsh
+        run: |
+          $flags = @()
+          if ($env:PRERELEASE -eq 'true') { $flags += '--pre' }
+          if ($env:PUBLISH -eq 'true') { $flags += '--publish' }
+          dotnet vpk upload github --repoUrl $env:REPO_URL --outputDir release --token $env:GH_TOKEN `
+              --tag "v$env:PACK_VERSION" --releaseName "OctoPreview $env:PACK_VERSION" --targetCommitish $env:GITHUB_SHA @flags
+          if ($LASTEXITCODE -ne 0) { throw "vpk upload failed with exit code $LASTEXITCODE" }
+
+      # The copy that is not installed: the same exe in a zip, for whoever wants it that way.
+      - name: Add the zip
+        shell: pwsh
+        run: |
+          gh release upload "v$env:PACK_VERSION" "dist/OctoPreview-$env:PACK_VERSION-needs-dotnet8.zip" --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "the zip was not added to the release" }
+
+      - name: Keep what was made
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ env.PACK_VERSION }}
+          path: |
+            release
+            dist/*.zip
+          retention-days: 30

@@ -1,0 +1,10 @@
+{
+  "Preview": { "Scale": 30, "Opacity": 220, "FrameColour": "", "FloatingPreviews": true },
+  "Placements": { "Fake Pilot 14": { "Left": 964, "Top": 87, "Label": "logi" } },
+  "ClientFrameColours": { "Fake Pilot 14": "#FF00FF00" },
+  "PinnedRegions": [ { "Name": "cap", "Character": "Fake Pilot 14", "SourceWidth": 50, "SourceHeight": 40 } ],
+  "CharacterGroups": [ { "Id": "g1", "Name": "Belts", "Members": [ "Fake Pilot 14" ] } ],
+  "Alerts": [ { "Kind": "DamageIn", "MinAmount": 250 } ],
+  "LogHistory": "Month",
+  "Language": "ru"
+}

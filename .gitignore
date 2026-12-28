@@ -1,0 +1,23 @@
+# Build output. Everything here is produced by `dotnet build` or `dotnet publish`
+# and nothing in it is worth carrying in the history.
+bin/
+obj/
+dist/
+
+# Visual Studio and Rider leavings
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local settings the tool writes at runtime live in %APPDATA%\OctoPreview,
+# not here - but a config dropped in the folder for a test should not be pushed.
+config.json
+config.broken.json
+
+# Local debug launcher (fake clients + meter debug); personal, not shared.
+run-debug.bat
+
+# Words that must not reach the public repository: testers' names and the like.
+# Read by tools\public-snapshot.ps1 on the machine that makes the snapshot.
+tools/private-words.txt

@@ -1,0 +1,13 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- The code-style rules in .editorconfig are checked by the build, not only
+         by an editor: a private member nobody calls is a warning on every
+         machine, including the one that makes the release. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!-- Optional settings for this checkout; absent in a normal clone. -->
+  <Import Project="Directory.Build.local.props" Condition="Exists('Directory.Build.local.props')" />
+
+</Project>

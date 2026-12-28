@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+
+    <!-- The app is a WPF app and half of what is worth testing touches WPF types:
+         SystemParameters for the stack geometry, DispatcherTimer inside the hotkey
+         manager, real windows for the DWM crops. Referencing an exe project is
+         fine; the test host loads it as a library. -->
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OctoPreview\OctoPreview.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shapes of configs written by older builds. Copied beside the test
+         assembly so the tool can be pointed at them like any other file: the
+         point is to load what a player will actually have on disk, not a
+         string somebody typed in a test. -->
+    <None Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

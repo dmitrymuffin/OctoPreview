@@ -1,0 +1,92 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+
+    <!-- Only for NotifyIcon: WPF has no tray icon of its own, and the alternative
+         is a pile of Shell_NotifyIcon interop for the same result. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- Main is Program.cs, not the one WPF writes from App.xaml: the
+         installer's part (Velopack) has to run before the application exists.
+         App.xaml is then an ordinary page, which Program builds and runs. -->
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>OctoPreview.Program</StartupObject>
+
+    <!-- The exe's own icon: what Explorer, the taskbar and Alt-Tab show. -->
+    <ApplicationIcon>Assets\octopreview.ico</ApplicationIcon>
+    <AssemblyName>OctoPreview</AssemblyName>
+    <RootNamespace>OctoPreview</RootNamespace>
+    <Platforms>x64</Platforms>
+
+    <!-- One number, read back out at runtime for the title bar: a screenshot in a
+         bug report then says which build it came from without anyone being asked.
+
+         The build number is a plain counter in BUILD at the repository root,
+         bumped by build.ps1. Testers could not tell 847079f from 3be17ae; they
+         can tell build 7 from build 8. The SDK's commit-hash suffix is off for
+         the same reason. -->
+    <BuildNumber>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../BUILD').Trim())</BuildNumber>
+    <!-- The version is the public one: what a release in the open repository goes
+         out as, and what its copies update by - 1.0.0-beta, then 1.0.1-beta. It is
+         moved by hand, in the change that makes a release, and by nothing else: in
+         between it is the last version that went out (0.2.0-beta until the first
+         one does), so a working build sorts above that release and below the next.
+         Builds are the working repository's own count between releases: twenty of
+         them can pass and the public still goes from one version to the next.
+
+         A copy made for a release (build.ps1 -Installer sets PublicRelease) calls
+         itself by the version alone; any other is a build of that version - see
+         Branding.cs and Updates/ReleaseVersion.cs. -->
+    <Version>1.0.0-beta</Version>
+    <InformationalVersion>$(Version) build $(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).$(BuildNumber)</FileVersion>
+
+    <!-- WFAC010 tells WinForms apps to move DPI setup out of the manifest. This is
+         a WPF app: WPF reads PerMonitorV2 from the manifest and nothing else works,
+         and the only WinForms type here is a tray icon, which draws no UI. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+
+    <!-- Do NOT enable InvariantGlobalization here. WPF resolves xml:lang through
+         XmlLanguage.GetSpecificCulture(), which throws "Cannot find non-neutral
+         culture related to 'en-us'" under the invariant mode - and it throws
+         during layout, so every ContentPresenter holding text takes the app down. -->
+  </PropertyGroup>
+
+  <!-- Stamped into a copy made for a public release, so it calls itself by its version (Branding.IsRelease). -->
+  <ItemGroup Condition="'$(PublicRelease)' == 'true'">
+    <AssemblyMetadata Include="PublicRelease" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The first package this project takes. Installing per user, updating
+         from GitHub Releases, and the .NET 8 Desktop Runtime check in the
+         installer (Updates/, docs/plan.md B). Zero dependencies on net8.0.
+         An exact version, at least two weeks old when it was picked; build.ps1
+         -Installer wants the vpk tool of the same version. -->
+    <PackageReference Include="Velopack" Version="[1.2.161]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The deferred, atomic config writer is an implementation detail of saving
+         and has no business being public API, but coalescing and the retry are
+         exactly the parts worth testing. -->
+    <InternalsVisibleTo Include="OctoPreview.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Also compiled in, so the window and the tray can pick the frame that fits
+         them rather than taking whatever ExtractAssociatedIcon happens to hand out. -->
+    <Resource Include="Assets\donation-portrait.png" />
+    <Resource Include="Assets\octopreview-on-dark.ico" />
+    <Resource Include="Assets\octopreview-on-light.ico" />
+  </ItemGroup>
+
+</Project>
